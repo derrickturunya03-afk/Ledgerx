@@ -1,0 +1,457 @@
+import { useState } from "react";
+
+// ── Currencies ────────────────────────────────────────────────────────────────
+const CURRENCIES = [
+  { code: "KES", symbol: "KSh", name: "Kenyan Shilling", flag: "🇰🇪" },
+  { code: "USD", symbol: "$",   name: "US Dollar",       flag: "🇺🇸" },
+  { code: "EUR", symbol: "€",   name: "Euro",            flag: "🇪🇺" },
+  { code: "GBP", symbol: "£",   name: "British Pound",   flag: "🇬🇧" },
+  { code: "TZS", symbol: "TSh", name: "Tanzanian Shilling", flag: "🇹🇿" },
+  { code: "UGX", symbol: "USh", name: "Ugandan Shilling", flag: "🇺🇬" },
+  { code: "NGN", symbol: "₦",   name: "Nigerian Naira",  flag: "🇳🇬" },
+  { code: "ZAR", symbol: "R",   name: "South African Rand", flag: "🇿🇦" },
+  { code: "INR", symbol: "₹",   name: "Indian Rupee",    flag: "🇮🇳" },
+  { code: "AED", symbol: "د.إ", name: "UAE Dirham",      flag: "🇦🇪" },
+];
+
+// ── Ad Banner ─────────────────────────────────────────────────────────────────
+const AdBanner = ({ slot }) => {
+  const ads = [
+    { label: "SPONSORED", text: "Open a high-yield savings account — earn 5.2% APY", cta: "Learn More →", bg: "#0a1628", accent: "#FFD700" },
+    { label: "AD", text: "Track your investments with Wealthfront. Start for free.", cta: "Get Started →", bg: "#0d1f0d", accent: "#4ade80" },
+    { label: "SPONSORED", text: "Cut your bills by 30% with BillShark — no savings, no fee.", cta: "Try Free →", bg: "#1a0a28", accent: "#c084fc" },
+  ];
+  const ad = ads[slot % ads.length];
+  return (
+    <div className="ad-banner" style={{ background: ad.bg, borderLeft: `3px solid ${ad.accent}` }}>
+      <span className="ad-label" style={{ color: ad.accent }}>{ad.label}</span>
+      <span className="ad-text">{ad.text}</span>
+      <button className="ad-cta" style={{ color: ad.accent }}>{ad.cta}</button>
+    </div>
+  );
+};
+
+// ── Data ──────────────────────────────────────────────────────────────────────
+const CATEGORIES = ["Food", "Transport", "Rent", "Utilities", "Entertainment", "Health", "Shopping", "Income", "Other"];
+const COLORS = { Food:"#f97316", Transport:"#3b82f6", Rent:"#ec4899", Utilities:"#eab308", Entertainment:"#a855f7", Health:"#10b981", Shopping:"#ef4444", Income:"#22c55e", Other:"#6b7280" };
+
+const seedTransactions = [
+  { id:1, date:"2026-06-01", desc:"Salary",      amount:4200,  cat:"Income" },
+  { id:2, date:"2026-06-01", desc:"Rent",         amount:-1400, cat:"Rent" },
+  { id:3, date:"2026-06-02", desc:"Groceries",    amount:-87,   cat:"Food" },
+  { id:4, date:"2026-06-02", desc:"Uber",         amount:-14,   cat:"Transport" },
+  { id:5, date:"2026-06-03", desc:"Netflix",      amount:-16,   cat:"Entertainment" },
+  { id:6, date:"2026-06-03", desc:"Pharmacy",     amount:-32,   cat:"Health" },
+  { id:7, date:"2026-06-03", desc:"Coffee shop",  amount:-9,    cat:"Food" },
+];
+
+// ── Bar Chart ─────────────────────────────────────────────────────────────────
+const BarChart = ({ data, sym }) => {
+  const max = Math.max(...data.map(d => d.value), 1);
+  return (
+    <div className="bar-chart">
+      {data.map(d => (
+        <div key={d.label} className="bar-col">
+          <div className="bar-wrap">
+            <div className="bar-fill" style={{ height: `${(d.value / max) * 100}%`, background: COLORS[d.label] || "#6b7280" }} />
+          </div>
+          <span className="bar-label">{d.label.slice(0,4)}</span>
+          <span className="bar-val">{sym}{d.value}</span>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+// ── Donut Chart ───────────────────────────────────────────────────────────────
+const DonutChart = ({ slices, sym }) => {
+  let cum = 0;
+  const total = slices.reduce((a, s) => a + s.value, 0) || 1;
+  const r = 54, cx = 64, cy = 64, stroke = 18;
+  const circ = 2 * Math.PI * r;
+  return (
+    <svg width="128" height="128" viewBox="0 0 128 128">
+      <circle cx={cx} cy={cy} r={r} fill="none" stroke="#1e293b" strokeWidth={stroke} />
+      {slices.map((s, i) => {
+        const pct = s.value / total;
+        const dash = pct * circ;
+        const offset = circ - cum * circ;
+        cum += pct;
+        return (
+          <circle key={i} cx={cx} cy={cy} r={r} fill="none"
+            stroke={COLORS[s.label] || "#6b7280"} strokeWidth={stroke}
+            strokeDasharray={`${dash} ${circ - dash}`}
+            strokeDashoffset={offset} style={{ transform:"rotate(-90deg)", transformOrigin:"50% 50%" }} />
+        );
+      })}
+      <text x={cx} y={cy - 6} textAnchor="middle" fill="#94a3b8" fontSize="9" fontFamily="'DM Mono', monospace">SPENT</text>
+      <text x={cx} y={cy + 10} textAnchor="middle" fill="#f1f5f9" fontSize="12" fontFamily="'DM Mono', monospace" fontWeight="bold">
+        {sym}{slices.reduce((a, s) => a + s.value, 0).toLocaleString()}
+      </text>
+    </svg>
+  );
+};
+
+// ── Currency Picker Modal ─────────────────────────────────────────────────────
+const CurrencyModal = ({ current, onSelect, onClose }) => (
+  <div className="modal-overlay" onClick={onClose}>
+    <div className="modal" onClick={e => e.stopPropagation()}>
+      <div className="modal-header">
+        <span className="modal-title">Select Currency</span>
+        <button className="modal-close" onClick={onClose}>✕</button>
+      </div>
+      <div className="currency-list">
+        {CURRENCIES.map(c => (
+          <button key={c.code} className={`currency-item${current.code === c.code ? " active" : ""}`} onClick={() => { onSelect(c); onClose(); }}>
+            <span className="cur-flag">{c.flag}</span>
+            <span className="cur-info">
+              <span className="cur-name">{c.name}</span>
+              <span className="cur-code">{c.code} · {c.symbol}</span>
+            </span>
+            {current.code === c.code && <span className="cur-check">✓</span>}
+          </button>
+        ))}
+      </div>
+    </div>
+  </div>
+);
+
+// ── Main App ──────────────────────────────────────────────────────────────────
+export default function App() {
+  const [tab, setTab] = useState("dashboard");
+  const [transactions, setTransactions] = useState(seedTransactions);
+  const [form, setForm] = useState({ desc: "", amount: "", cat: "Food", type: "expense", date: new Date().toISOString().slice(0,10) });
+  const [budget, setBudget] = useState({ Food:300, Transport:150, Rent:1400, Entertainment:100, Health:100, Shopping:200, Utilities:120, Other:100 });
+  const [editBudget, setEditBudget] = useState(null);
+  const [currency, setCurrency] = useState(CURRENCIES[0]); // KES default
+  const [showCurrencyModal, setShowCurrencyModal] = useState(false);
+
+  const sym = currency.symbol;
+
+  const income   = transactions.filter(t => t.amount > 0).reduce((a,t) => a + t.amount, 0);
+  const expenses = transactions.filter(t => t.amount < 0).reduce((a,t) => a + Math.abs(t.amount), 0);
+  const balance  = income - expenses;
+
+  const byCategory = CATEGORIES.filter(c => c !== "Income").map(c => ({
+    label: c,
+    value: Math.abs(transactions.filter(t => t.cat === c && t.amount < 0).reduce((a,t) => a + t.amount, 0))
+  })).filter(d => d.value > 0);
+
+  const addTransaction = () => {
+    if (!form.desc || !form.amount) return;
+    const amt = form.type === "expense" ? -Math.abs(parseFloat(form.amount)) : Math.abs(parseFloat(form.amount));
+    setTransactions(prev => [{ id: Date.now(), ...form, amount: amt, cat: form.type === "income" ? "Income" : form.cat }, ...prev]);
+    setForm(f => ({ ...f, desc: "", amount: "" }));
+  };
+
+  const fmt = (n) => `${n < 0 ? "-" : ""}${sym}${Math.abs(n).toLocaleString()}`;
+
+  return (
+    <>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Bebas+Neue&display=swap');
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        body { background: #050d1a; color: #e2e8f0; font-family: 'DM Mono', monospace; min-height: 100vh; }
+        .app { max-width: 480px; margin: 0 auto; padding: 0 0 80px; min-height: 100vh; }
+
+        /* Header */
+        .header { padding: 24px 20px 0; border-bottom: 1px solid #0f2044; }
+        .header-top { display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; }
+        .logo { font-family:'Bebas Neue',sans-serif; font-size:28px; letter-spacing:3px; color:#38bdf8; }
+        .logo span { color:#fbbf24; }
+        .currency-btn { display:flex; align-items:center; gap:6px; background:#0f2044; border:1px solid #1e3a5f; color:#e2e8f0; padding:6px 10px; border-radius:4px; font-family:'DM Mono',monospace; font-size:11px; cursor:pointer; transition:all .2s; letter-spacing:1px; }
+        .currency-btn:hover { border-color:#38bdf8; color:#38bdf8; }
+        .currency-btn .flag { font-size:14px; }
+        .currency-btn .chevron { font-size:8px; color:#64748b; }
+
+        /* Nav */
+        .nav { display:flex; border-bottom: 1px solid #0f2044; }
+        .nav-btn { flex:1; padding:12px 4px; background:none; border:none; color:#475569; font-family:'DM Mono',monospace; font-size:10px; letter-spacing:1.5px; cursor:pointer; transition:all .2s; border-bottom:2px solid transparent; text-transform:uppercase; }
+        .nav-btn.active { color:#38bdf8; border-bottom-color:#38bdf8; }
+
+        /* Section */
+        .section { padding: 20px; }
+        .section-title { font-size:10px; letter-spacing:2px; color:#475569; text-transform:uppercase; margin-bottom:12px; }
+
+        /* Balance card */
+        .balance-card { background: linear-gradient(135deg, #0c1f3f 0%, #071228 100%); border: 1px solid #1e3a5f; border-radius: 8px; padding: 20px; margin-bottom: 16px; position:relative; overflow:hidden; }
+        .balance-card::before { content:''; position:absolute; top:-30px; right:-30px; width:120px; height:120px; background:radial-gradient(circle, #38bdf820 0%, transparent 70%); border-radius:50%; }
+        .balance-label { font-size:9px; letter-spacing:2px; color:#64748b; text-transform:uppercase; margin-bottom:4px; }
+        .balance-cur { font-size:9px; color:#38bdf8; letter-spacing:1px; margin-bottom:4px; }
+        .balance-amount { font-family:'Bebas Neue',sans-serif; font-size:44px; letter-spacing:2px; line-height:1; word-break:break-all; }
+        .balance-amount.positive { color:#22c55e; }
+        .balance-amount.negative { color:#f87171; }
+        .balance-sub { display:flex; gap:20px; margin-top:12px; flex-wrap:wrap; }
+        .bal-item { display:flex; flex-direction:column; gap:2px; }
+        .bal-item span:first-child { font-size:8px; letter-spacing:1.5px; color:#64748b; text-transform:uppercase; }
+        .bal-item span:last-child { font-size:12px; font-weight:500; }
+        .income-text { color:#22c55e; }
+        .expense-text { color:#f87171; }
+
+        /* Charts */
+        .chart-row { display:flex; gap:12px; margin-bottom:16px; align-items:center; }
+        .donut-wrap { flex-shrink:0; }
+        .legend { display:flex; flex-direction:column; gap:5px; flex:1; overflow:hidden; }
+        .legend-item { display:flex; align-items:center; gap:6px; font-size:10px; color:#94a3b8; }
+        .legend-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+        .legend-name { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .legend-amt { color:#e2e8f0; }
+
+        /* Bar chart */
+        .bar-chart { display:flex; gap:6px; height:100px; align-items:flex-end; padding: 0 0 8px; }
+        .bar-col { display:flex; flex-direction:column; align-items:center; gap:2px; flex:1; height:100%; justify-content:flex-end; }
+        .bar-wrap { flex:1; width:100%; display:flex; align-items:flex-end; min-height:0; }
+        .bar-fill { width:100%; border-radius:2px 2px 0 0; transition:height .4s ease; min-height:3px; }
+        .bar-label { font-size:7px; color:#475569; letter-spacing:1px; text-transform:uppercase; }
+        .bar-val { font-size:7px; color:#64748b; }
+
+        /* Transactions */
+        .tx-list { display:flex; flex-direction:column; gap:6px; }
+        .tx-item { display:flex; align-items:center; gap:10px; background:#0c1a2e; border:1px solid #1e3a5f; border-radius:6px; padding:10px 12px; }
+        .tx-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+        .tx-info { flex:1; min-width:0; }
+        .tx-desc { font-size:12px; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .tx-meta { font-size:9px; color:#475569; margin-top:2px; }
+        .tx-amt { font-family:'Bebas Neue',sans-serif; font-size:15px; white-space:nowrap; }
+        .tx-amt.pos { color:#22c55e; }
+        .tx-amt.neg { color:#f87171; }
+
+        /* Form */
+        .form-card { background:#0c1a2e; border:1px solid #1e3a5f; border-radius:8px; padding:16px; margin-bottom:16px; }
+        .type-toggle { display:flex; margin-bottom:14px; background:#050d1a; border-radius:4px; overflow:hidden; border:1px solid #1e3a5f; }
+        .type-btn { flex:1; padding:8px; border:none; background:none; color:#475569; font-family:'DM Mono',monospace; font-size:10px; letter-spacing:1.5px; cursor:pointer; transition:all .2s; text-transform:uppercase; }
+        .type-btn.active.expense { background:#3f0f0f; color:#f87171; }
+        .type-btn.active.income  { background:#0f3f1f; color:#22c55e; }
+        .input-row { display:flex; gap:8px; margin-bottom:10px; }
+        .inp { flex:1; background:#050d1a; border:1px solid #1e3a5f; color:#e2e8f0; padding:9px 10px; font-family:'DM Mono',monospace; font-size:11px; border-radius:4px; outline:none; transition:border .2s; }
+        .inp:focus { border-color:#38bdf8; }
+        .inp-sm { width:110px; flex:none; }
+        .inp-date { width:130px; flex:none; }
+        select.inp option { background:#050d1a; }
+        .btn-add { width:100%; padding:11px; background:#38bdf8; color:#050d1a; border:none; font-family:'Bebas Neue',sans-serif; font-size:16px; letter-spacing:2px; cursor:pointer; border-radius:4px; transition:opacity .2s; }
+        .btn-add:hover { opacity:.85; }
+
+        /* Budget */
+        .budget-list { display:flex; flex-direction:column; gap:10px; }
+        .budget-item { background:#0c1a2e; border:1px solid #1e3a5f; border-radius:6px; padding:12px; }
+        .budget-top { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+        .budget-cat { font-size:11px; letter-spacing:1px; color:#e2e8f0; }
+        .budget-nums { font-size:10px; color:#64748b; }
+        .budget-bar-bg { background:#0f2044; border-radius:2px; height:4px; }
+        .budget-bar-fill { height:4px; border-radius:2px; transition:width .4s ease; }
+        .budget-edit-row { display:flex; gap:6px; margin-top:8px; }
+        .btn-sm { padding:4px 10px; border:1px solid #1e3a5f; background:none; color:#38bdf8; font-family:'DM Mono',monospace; font-size:9px; cursor:pointer; border-radius:3px; letter-spacing:1px; }
+
+        /* Ads */
+        .ad-banner { display:flex; align-items:center; gap:10px; padding:10px 14px; border-radius:4px; margin:14px 0; cursor:pointer; }
+        .ad-label { font-size:8px; letter-spacing:2px; white-space:nowrap; font-weight:500; }
+        .ad-text { flex:1; font-size:10px; color:#94a3b8; line-height:1.4; }
+        .ad-cta { background:none; border:none; font-family:'DM Mono',monospace; font-size:10px; cursor:pointer; white-space:nowrap; font-weight:500; }
+
+        /* Currency Modal */
+        .modal-overlay { position:fixed; inset:0; background:#000a; z-index:100; display:flex; align-items:flex-end; justify-content:center; }
+        .modal { background:#0c1a2e; border:1px solid #1e3a5f; border-radius:12px 12px 0 0; width:100%; max-width:480px; max-height:75vh; display:flex; flex-direction:column; }
+        .modal-header { display:flex; justify-content:space-between; align-items:center; padding:16px 20px; border-bottom:1px solid #1e3a5f; }
+        .modal-title { font-size:11px; letter-spacing:2px; text-transform:uppercase; color:#94a3b8; }
+        .modal-close { background:none; border:none; color:#64748b; font-size:16px; cursor:pointer; padding:4px; }
+        .currency-list { overflow-y:auto; padding:8px; }
+        .currency-item { width:100%; display:flex; align-items:center; gap:12px; padding:12px; background:none; border:none; border-radius:6px; cursor:pointer; transition:background .15s; text-align:left; }
+        .currency-item:hover { background:#0f2044; }
+        .currency-item.active { background:#0f2044; border:1px solid #1e3a5f; }
+        .cur-flag { font-size:22px; }
+        .cur-info { display:flex; flex-direction:column; flex:1; }
+        .cur-name { font-family:'DM Mono',monospace; font-size:12px; color:#e2e8f0; }
+        .cur-code { font-family:'DM Mono',monospace; font-size:9px; color:#64748b; margin-top:2px; letter-spacing:1px; }
+        .cur-check { color:#38bdf8; font-size:14px; }
+
+        /* Bottom Nav */
+        .bottom-nav { position:fixed; bottom:0; left:50%; transform:translateX(-50%); width:100%; max-width:480px; background:#050d1a; border-top:1px solid #0f2044; display:flex; }
+        .bnav-btn { flex:1; padding:14px 4px; background:none; border:none; color:#475569; font-family:'DM Mono',monospace; font-size:9px; letter-spacing:1.5px; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:4px; transition:color .2s; text-transform:uppercase; }
+        .bnav-btn.active { color:#38bdf8; }
+        .bnav-icon { font-size:16px; line-height:1; }
+      `}</style>
+
+      <div className="app">
+        {/* Header */}
+        <div className="header">
+          <div className="header-top">
+            <div className="logo">LEDGER<span>X</span></div>
+            <button className="currency-btn" onClick={() => setShowCurrencyModal(true)}>
+              <span className="flag">{currency.flag}</span>
+              <span>{currency.code}</span>
+              <span className="chevron">▼</span>
+            </button>
+          </div>
+          <div className="nav">
+            {["dashboard","add","budget"].map(t => (
+              <button key={t} className={`nav-btn${tab===t?" active":""}`} onClick={() => setTab(t)}>{t}</button>
+            ))}
+          </div>
+        </div>
+
+        {/* Dashboard */}
+        {tab === "dashboard" && (
+          <div className="section">
+            <div className="balance-card">
+              <div className="balance-label">Net Balance</div>
+              <div className="balance-cur">{currency.flag} {currency.name}</div>
+              <div className={`balance-amount ${balance >= 0 ? "positive" : "negative"}`}>
+                {fmt(balance)}
+              </div>
+              <div className="balance-sub">
+                <div className="bal-item">
+                  <span>Income</span>
+                  <span className="income-text">+{sym}{income.toLocaleString()}</span>
+                </div>
+                <div className="bal-item">
+                  <span>Expenses</span>
+                  <span className="expense-text">-{sym}{expenses.toLocaleString()}</span>
+                </div>
+                <div className="bal-item">
+                  <span>Savings</span>
+                  <span>{income ? Math.round((1 - expenses/income)*100) : 0}%</span>
+                </div>
+              </div>
+            </div>
+
+            <AdBanner slot={0} />
+
+            <p className="section-title">Spending by category</p>
+            <div className="chart-row">
+              <div className="donut-wrap"><DonutChart slices={byCategory} sym={sym} /></div>
+              <div className="legend">
+                {byCategory.map(d => (
+                  <div key={d.label} className="legend-item">
+                    <div className="legend-dot" style={{background:COLORS[d.label]}} />
+                    <span className="legend-name">{d.label}</span>
+                    <span className="legend-amt">{sym}{d.value}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {byCategory.length > 0 && (
+              <>
+                <p className="section-title" style={{marginTop:16}}>Expense breakdown</p>
+                <BarChart data={byCategory} sym={sym} />
+              </>
+            )}
+
+            <AdBanner slot={1} />
+
+            <p className="section-title" style={{marginTop:16}}>Recent transactions</p>
+            <div className="tx-list">
+              {transactions.slice(0,5).map(t => (
+                <div key={t.id} className="tx-item">
+                  <div className="tx-dot" style={{background: COLORS[t.cat] || "#6b7280"}} />
+                  <div className="tx-info">
+                    <div className="tx-desc">{t.desc}</div>
+                    <div className="tx-meta">{t.cat} · {t.date}</div>
+                  </div>
+                  <div className={`tx-amt ${t.amount>=0?"pos":"neg"}`}>
+                    {t.amount >= 0 ? "+" : ""}{sym}{Math.abs(t.amount).toLocaleString()}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Add Transaction */}
+        {tab === "add" && (
+          <div className="section">
+            <p className="section-title">New transaction</p>
+            <div className="form-card">
+              <div className="type-toggle">
+                <button className={`type-btn${form.type==="expense"?" active expense":""}`} onClick={()=>setForm(f=>({...f,type:"expense",cat:"Food"}))}>Expense</button>
+                <button className={`type-btn${form.type==="income"?" active income":""}`}  onClick={()=>setForm(f=>({...f,type:"income",cat:"Income"}))}>Income</button>
+              </div>
+              <div className="input-row">
+                <input className="inp" placeholder="Description" value={form.desc} onChange={e=>setForm(f=>({...f,desc:e.target.value}))} />
+                <input className="inp inp-sm" placeholder={`${sym}0`} type="number" value={form.amount} onChange={e=>setForm(f=>({...f,amount:e.target.value}))} />
+              </div>
+              <div className="input-row">
+                {form.type === "expense" && (
+                  <select className="inp" value={form.cat} onChange={e=>setForm(f=>({...f,cat:e.target.value}))}>
+                    {CATEGORIES.filter(c=>c!=="Income").map(c=><option key={c}>{c}</option>)}
+                  </select>
+                )}
+                <input className="inp inp-date" type="date" value={form.date} onChange={e=>setForm(f=>({...f,date:e.target.value}))} />
+              </div>
+              <button className="btn-add" onClick={addTransaction}>ADD TRANSACTION</button>
+            </div>
+
+            <AdBanner slot={2} />
+
+            <p className="section-title">All transactions</p>
+            <div className="tx-list">
+              {transactions.map(t => (
+                <div key={t.id} className="tx-item">
+                  <div className="tx-dot" style={{background: COLORS[t.cat] || "#6b7280"}} />
+                  <div className="tx-info">
+                    <div className="tx-desc">{t.desc}</div>
+                    <div className="tx-meta">{t.cat} · {t.date}</div>
+                  </div>
+                  <div className={`tx-amt ${t.amount>=0?"pos":"neg"}`}>
+                    {t.amount >= 0 ? "+" : ""}{sym}{Math.abs(t.amount).toLocaleString()}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Budget */}
+        {tab === "budget" && (
+          <div className="section">
+            <p className="section-title">Monthly budgets · {currency.code}</p>
+            <AdBanner slot={0} />
+            <div className="budget-list">
+              {Object.entries(budget).map(([cat, limit]) => {
+                const spent = Math.abs(transactions.filter(t=>t.cat===cat&&t.amount<0).reduce((a,t)=>a+t.amount,0));
+                const pct   = Math.min((spent/limit)*100, 100);
+                const over  = spent > limit;
+                const color = over ? "#f87171" : pct > 80 ? "#fbbf24" : COLORS[cat] || "#38bdf8";
+                return (
+                  <div key={cat} className="budget-item">
+                    <div className="budget-top">
+                      <span className="budget-cat">{cat}</span>
+                      <span className="budget-nums" style={{color: over?"#f87171":"#64748b"}}>
+                        {sym}{spent} / {editBudget===cat ? (
+                          <input style={{width:60,background:"transparent",border:"none",borderBottom:"1px solid #38bdf8",color:"#38bdf8",fontFamily:"'DM Mono',monospace",fontSize:10,outline:"none"}}
+                            defaultValue={limit} onBlur={e=>{setBudget(b=>({...b,[cat]:Number(e.target.value)||limit}));setEditBudget(null);}} autoFocus />
+                        ) : `${sym}${limit}`}
+                      </span>
+                    </div>
+                    <div className="budget-bar-bg">
+                      <div className="budget-bar-fill" style={{width:`${pct}%`, background:color}} />
+                    </div>
+                    {over && <div style={{fontSize:9,color:"#f87171",marginTop:4,letterSpacing:1}}>OVER BY {sym}{spent-limit}</div>}
+                    {editBudget !== cat && (
+                      <div className="budget-edit-row">
+                        <button className="btn-sm" onClick={()=>setEditBudget(cat)}>EDIT LIMIT</button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <AdBanner slot={1} />
+          </div>
+        )}
+
+        {/* Bottom Nav */}
+        <div className="bottom-nav">
+          <button className={`bnav-btn${tab==="dashboard"?" active":""}`} onClick={()=>setTab("dashboard")}><span className="bnav-icon">◈</span>Dash</button>
+          <button className={`bnav-btn${tab==="add"?" active":""}`}       onClick={()=>setTab("add")}><span className="bnav-icon">⊕</span>Add</button>
+          <button className={`bnav-btn${tab==="budget"?" active":""}`}    onClick={()=>setTab("budget")}><span className="bnav-icon">◎</span>Budget</button>
+        </div>
+      </div>
+
+      {/* Currency Modal */}
+      {showCurrencyModal && (
+        <CurrencyModal current={currency} onSelect={setCurrency} onClose={() => setShowCurrencyModal(false)} />
+      )}
+    </>
+  );
+}
